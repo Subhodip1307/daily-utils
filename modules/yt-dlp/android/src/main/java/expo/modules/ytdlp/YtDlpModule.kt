@@ -16,7 +16,13 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
-
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.Settings
 
 
 class YtDlpModule : Module() {
@@ -225,7 +231,75 @@ class YtDlpModule : Module() {
         }
       }
     }
+        // Is "All files access" (or old storage permission) granted?
+    Function("hasAllFilesAccess") {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        Environment.isExternalStorageManager()
+      } else {
+        context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) ==
+          PackageManager.PERMISSION_GRANTED
+      }
+    }
 
+    // Opens the settings page with the "All files access" switch for this app
+    Function("openAllFilesSettings") {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        try {
+          context.startActivity(
+            Intent(
+              Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+              Uri.parse("package:${context.packageName}")
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          )
+        } catch (e: Throwable) {
+          context.startActivity(
+            Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          )
+        }
+        true
+      } else {
+        false
+      }
+    }
+
+    // Lists files in the given folders (missing folders are skipped)
+    AsyncFunction("listFiles") { dirs: List<String>, promise: Promise ->
+      thread {
+        try {
+          val out = mutableListOf<Map<String, Any>>()
+          for (d in dirs) {
+            File(d).listFiles()?.forEach { f ->
+              if (f.isFile && !f.name.startsWith(".")) {
+                out.add(
+                  mapOf(
+                    "path" to f.absolutePath,
+                    "name" to f.name,
+                    "modified" to f.lastModified().toDouble()
+                  )
+                )
+              }
+            }
+          }
+          promise.resolve(out)
+        } catch (e: Throwable) {
+          promise.reject("LIST_FAILED", describe(e), e)
+        }
+      }
+    }
+
+    // Copies a file into the app's cache (for saving and sharing)
+    AsyncFunction("copyToCache") { path: String, promise: Promise ->
+      thread {
+        try {
+          val src = File(path)
+          val dest = File(context.cacheDir, "status_" + src.name)
+          src.copyTo(dest, overwrite = true)
+          promise.resolve(dest.absolutePath)
+        } catch (e: Throwable) {
+          promise.reject("COPY_FAILED", describe(e), e)
+        }
+      }
+    }
 
   }
 }

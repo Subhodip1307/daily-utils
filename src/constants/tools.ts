@@ -216,4 +216,16 @@ export const TOOLS: Tool[] = [
       { type: 'chips', key: 'color', label: 'Color', choices: ['Black', 'Indigo', 'Green'] },
     ],
   },
+    {
+    id: 'status-saver',
+    title: 'Status Saver',
+    subtitle: 'Save WhatsApp statuses',
+    description: 'Save photos and videos from WhatsApp statuses you have viewed.',
+    icon: 'logo-whatsapp',
+    color: '#16A34A',
+    category: 'More',
+    input: 'image',
+    actionLabel: 'Save',
+    options: [],
+  },
 ];
