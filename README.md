@@ -1,56 +1,72 @@
-# Welcome to your Expo app 👋
+# Daily Utils
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+**A free, open-source Android toolkit for the small media tasks everyone does every day.**
 
-## Get started
+No ads. No accounts. No tracking. Your files never leave your phone.
 
-1. Install dependencies
+---
 
-   ```bash
-   npm install
-   ```
+## Features
 
-2. Start the app
+| | Tool | What it does |
+|---|---|---|
+| 🎬 | **Video Downloader** | Save videos or audio from a link, in the quality you choose |
+| 🎵 | **Extract Audio** | Pull the music or sound out of any video (MP3, M4A, WAV) |
+| ✂️ | **Audio Cutter** | Trim songs and ringtones with a waveform, preview, and fade in/out |
+| 🗜️ | **Image Compressor** | Shrink photos by quality or to a target size (e.g. under 100 KB) |
+| 🔁 | **Image Converter** | Convert between JPG, PNG and WEBP, one or many at once |
+| 📐 | **Aspect Ratio** | Fit photos to 1:1, 4:5, 9:16, 16:9 or any pixel size, without cropping |
+| 📄 | **Images to PDF** | Turn photos into a clean PDF, with page size and margins |
+| 📉 | **PDF Compressor** | Make PDFs smaller for email, forms and uploads |
+| 🔳 | **QR Generator** | Create QR codes for links, text, Wi-Fi and phone numbers |
+| 💬 | **Status Saver** | Save WhatsApp statuses you have already viewed |
 
-   ```bash
-   npx expo start
-   ```
+## Privacy first
 
-In the output, you'll find options to open the app in a
+- **Everything runs on your device.** Downloading, converting, compressing and cutting all happen on your phone. Your files are never uploaded to any server.
+- **No ads, no analytics, no tracking.** The app doesn't collect or send any personal data.
+- **No sign-up.** Open the app and use it.
+- **Open source.** Every line of code is here for anyone to read and check.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+### Permissions, and why they're needed
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+| Permission | Used for |
+|---|---|
+| Internet | Video Downloader, and keeping the download engine up to date |
+| Photos and media | Saving your results to the gallery and picking files |
+| All files access *(optional)* | Status Saver only, to read WhatsApp's status folder. You can skip it if you don't use that tool. |
 
-## Get a fresh project
+## Install
 
-When you're ready, run:
+Download the latest APK from the [Releases](../../releases) page and open it on your Android phone. If Android asks, allow "Install unknown apps".
+
+Requires Android 7.0 or newer.
+
+## Build from source
+
+**Requirements:** Node.js (LTS), JDK 17, Android SDK, and an Android phone or emulator.
 
 ```bash
-npm run reset-project
+git clone https://github.com/Subhodip1307/daily-utils.git
+cd daily-utils
+npm install
+
+# Run a development build on a connected device or emulator
+npx expo run:android
+
+# Build a release APK
+cd android && ./gradlew assembleRelease
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+The APK is saved to `android/app/build/outputs/apk/release/`.
 
-### Other setup steps
+## Built with
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+- [Expo](https://expo.dev) and React Native (TypeScript)
+- [youtubedl-android](https://github.com/yausername/youtubedl-android) (yt-dlp and FFmpeg on device)
+- [PdfBox-Android](https://github.com/TomRoush/PdfBox-Android)
+- [React Native Skia](https://shopify.github.io/react-native-skia/)
 
-## Learn more
+## Responsible use
 
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Only download or save content you have the right to use. Respect copyright and the terms of the sites you download from, and ask people before saving their WhatsApp statuses.

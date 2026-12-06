@@ -228,4 +228,16 @@ export const TOOLS: Tool[] = [
     actionLabel: 'Save',
     options: [],
   },
+    {
+    id: 'pdf-compressor',
+    title: 'PDF Compressor',
+    subtitle: 'Make PDFs smaller',
+    description: 'Shrink PDF files for email, forms and uploads.',
+    icon: 'document-attach-outline',
+    color: '#EA580C',
+    category: 'More',
+    input: 'text',
+    actionLabel: 'Compress',
+    options: [],
+  },
 ];

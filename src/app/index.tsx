@@ -34,9 +34,6 @@ export default function HomeScreen() {
             <Text style={styles.eyebrow}>Your everyday toolkit</Text>
             <Text style={styles.title}>Daily Utils</Text>
           </View>
-          <Pressable style={styles.iconButton}>
-            <Ionicons name="settings-outline" size={22} color={colors.text} />
-          </Pressable>
         </View>
 
         {/* Search */}

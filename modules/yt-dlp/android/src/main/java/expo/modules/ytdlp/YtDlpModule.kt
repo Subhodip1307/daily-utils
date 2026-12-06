@@ -23,7 +23,23 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
-
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.cos.COSBase
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.PDPage
+import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
+import com.tom_roush.pdfbox.pdmodel.PDResources
+import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
+import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
+import com.tom_roush.pdfbox.pdmodel.graphics.form.PDFormXObject
+import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
+import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
+import java.util.Collections
+import java.util.IdentityHashMap
 
 class YtDlpModule : Module() {
   @Volatile private var ready = false
@@ -64,10 +80,79 @@ class YtDlpModule : Module() {
         (libDirs + context.applicationInfo.nativeLibraryDir).joinToString(":")
     }
   }
+    // ---------- PDF helpers ----------
+  private class PdfCancelled : Exception("cancelled")
+
+  private val cancelledPdf = ConcurrentHashMap.newKeySet<String>()
+  @Volatile private var pdfBoxReady = false
+
+  private fun ensurePdfBox() {
+    if (!pdfBoxReady) {
+      PDFBoxResourceLoader.init(context)
+      pdfBoxReady = true
+    }
+  }
+
+  private fun checkPdfCancel(id: String) {
+    if (cancelledPdf.remove(id)) throw PdfCancelled()
+  }
+
+  private fun loadPdf(path: String): PDDocument =
+    try {
+      PDDocument.load(File(path))
+    } catch (e: InvalidPasswordException) {
+      throw Exception("This PDF is password protected.")
+    }
+
+  // Re-saves one image smaller. Returns null to keep the original.
+  private fun shrinkImage(doc: PDDocument, img: PDImageXObject, quality: Float, maxSide: Int): PDImageXObject? {
+    return try {
+      if (img.softMask != null || img.isStencil) return null // keep transparent images
+      val before = img.cosObject.length
+      if (before < 20_000) return null // too small to matter
+
+      var bmp = img.image ?: return null
+      val longest = max(bmp.width, bmp.height)
+      if (longest > maxSide) {
+        val s = maxSide.toFloat() / longest
+        bmp = Bitmap.createScaledBitmap(bmp, max(1, (bmp.width * s).toInt()), max(1, (bmp.height * s).toInt()), true)
+      }
+      if (bmp.hasAlpha()) {
+        bmp = bmp.copy(Bitmap.Config.ARGB_8888, true).apply { setHasAlpha(false) }
+      }
+
+      val out = JPEGFactory.createFromImage(doc, bmp, quality)
+      if (out.cosObject.length < before) out else null
+    } catch (e: Throwable) {
+      null // any problem: keep the original image
+    }
+  }
+
+  private fun shrinkResources(
+    doc: PDDocument,
+    res: PDResources?,
+    quality: Float,
+    maxSide: Int,
+    done: MutableMap<COSBase, PDImageXObject?>,
+    seen: MutableSet<COSBase>
+  ) {
+    if (res == null) return
+    for (name in res.xObjectNames) {
+      val x = try { res.getXObject(name) } catch (e: Throwable) { null } ?: continue
+      val key = x.cosObject
+      when (x) {
+        is PDImageXObject -> {
+          if (!done.containsKey(key)) done[key] = shrinkImage(doc, x, quality, maxSide)
+          done[key]?.let { res.put(name, it) }
+        }
+        is PDFormXObject -> if (seen.add(key)) shrinkResources(doc, x.resources, quality, maxSide, done, seen)
+      }
+    }
+  }
 
   override fun definition() = ModuleDefinition {
     Name("YtDlp")
-        Events("onProgress", "onFfmpegProgress")
+            Events("onProgress", "onFfmpegProgress", "onPdfProgress")
 
      AsyncFunction("init") { promise: Promise ->
       thread {
@@ -300,6 +385,113 @@ class YtDlpModule : Module() {
         }
       }
     }
+        AsyncFunction("pdfInfo") { path: String, promise: Promise ->
+      thread {
+        try {
+          ensurePdfBox()
+          loadPdf(path).use { doc -> promise.resolve(mapOf("pages" to doc.numberOfPages)) }
+        } catch (e: Throwable) {
+          promise.reject("PDF_FAILED", e.message ?: describe(e), e)
+        }
+      }
+    }
 
-  }
+    // Smart: shrink images, keep text
+    AsyncFunction("compressPdf") { input: String, output: String, quality: Double, maxSide: Int, processId: String, promise: Promise ->
+      thread {
+        cancelledPdf.remove(processId)
+        var doc: PDDocument? = null
+        try {
+          ensurePdfBox()
+          val d = loadPdf(input)
+          doc = d
+          if (d.isEncrypted) d.isAllSecurityToBeRemoved = true
+
+          val done = IdentityHashMap<COSBase, PDImageXObject?>()
+          val seen = Collections.newSetFromMap(IdentityHashMap<COSBase, Boolean>())
+          val total = max(1, d.numberOfPages)
+
+          d.pages.forEachIndexed { i, page ->
+            checkPdfCancel(processId)
+            shrinkResources(d, page.resources, quality.toFloat(), maxSide, done, seen)
+            sendEvent("onPdfProgress", mapOf("id" to processId, "progress" to (i + 1).toDouble() / total))
+          }
+
+          checkPdfCancel(processId)
+          d.save(File(output))
+          promise.resolve(null)
+        } catch (e: PdfCancelled) {
+          File(output).delete()
+          promise.reject("CANCELLED", "Cancelled", null)
+        } catch (e: Throwable) {
+          File(output).delete()
+          promise.reject("PDF_FAILED", e.message ?: describe(e), e)
+        } finally {
+          try { doc?.close() } catch (_: Throwable) {}
+        }
+      }
+    }
+
+    // Scan: every page becomes a JPEG image
+    AsyncFunction("rasterizePdf") { input: String, output: String, dpi: Int, quality: Double, processId: String, promise: Promise ->
+      thread {
+        cancelledPdf.remove(processId)
+        var fd: ParcelFileDescriptor? = null
+        var renderer: PdfRenderer? = null
+        var out: PDDocument? = null
+        try {
+          ensurePdfBox()
+          val f = ParcelFileDescriptor.open(File(input), ParcelFileDescriptor.MODE_READ_ONLY)
+          fd = f
+          val r = PdfRenderer(f)
+          renderer = r
+          val o = PDDocument()
+          out = o
+
+          for (i in 0 until r.pageCount) {
+            checkPdfCancel(processId)
+            r.openPage(i).use { page ->
+              val pw = page.width.toFloat() // points
+              val ph = page.height.toFloat()
+              val scale = dpi / 72f
+              val bmp = Bitmap.createBitmap(max(1, (pw * scale).toInt()), max(1, (ph * scale).toInt()), Bitmap.Config.ARGB_8888)
+              bmp.eraseColor(Color.WHITE)
+              bmp.setHasAlpha(false)
+              page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+
+              val img = JPEGFactory.createFromImage(o, bmp, quality.toFloat())
+              bmp.recycle()
+
+              val pdPage = PDPage(PDRectangle(pw, ph))
+              o.addPage(pdPage)
+              PDPageContentStream(o, pdPage).use { cs -> cs.drawImage(img, 0f, 0f, pw, ph) }
+            }
+            sendEvent("onPdfProgress", mapOf("id" to processId, "progress" to (i + 1).toDouble() / r.pageCount))
+          }
+
+          checkPdfCancel(processId)
+          o.save(File(output))
+          promise.resolve(null)
+        } catch (e: PdfCancelled) {
+          File(output).delete()
+          promise.reject("CANCELLED", "Cancelled", null)
+        } catch (e: SecurityException) {
+          File(output).delete()
+          promise.reject("PDF_FAILED", "This PDF is password protected.", e)
+        } catch (e: Throwable) {
+          File(output).delete()
+          promise.reject("PDF_FAILED", e.message ?: describe(e), e)
+        } finally {
+          try { out?.close() } catch (_: Throwable) {}
+          try { renderer?.close() } catch (_: Throwable) {}
+          try { fd?.close() } catch (_: Throwable) {}
+        }
+      }
+    }
+
+    Function("cancelPdf") { processId: String ->
+      cancelledPdf.add(processId)
+    }
+
+  } //closeing of defination
 }

@@ -42,7 +42,7 @@
         {
           "android": {
             "useLegacyPackaging": true,
-            "extraProguardRules": "-keep class com.yausername.** { *; }\n-keep class com.fasterxml.jackson.** { *; }\n-dontwarn com.fasterxml.jackson.**\n-keep class org.apache.commons.compress.** { *; }\n-dontwarn org.apache.commons.compress.**\n-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod"
+            "extraProguardRules": "-keep class com.yausername.** { *; }\n-keep class com.fasterxml.jackson.** { *; }\n-dontwarn com.fasterxml.jackson.**\n-keep class org.apache.commons.compress.** { *; }\n-dontwarn org.apache.commons.compress.**\n-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod\n-keep class com.tom_roush.** { *; }\n-dontwarn com.tom_roush.**\n-dontwarn com.gemalto.jp2.**"
           }
         }
       ],
